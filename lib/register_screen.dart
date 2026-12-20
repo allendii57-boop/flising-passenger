@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -109,6 +111,37 @@ class _PassengerRegisterScreenState extends State<PassengerRegisterScreen> {
     );
   }
 
+  Future<bool> _sendPassengerWelcomeEmail({
+    required String passengerEmail,
+    required String passengerName,
+  }) async {
+    if (passengerEmail.trim().isEmpty) return false;
+    try {
+      final res = await http.post(
+        Uri.parse('https://api.emailjs.com/api/v1.0/email/send'),
+        headers: {
+          'Content-Type': 'application/json',
+          'origin': 'https://flisingtechnologies.com',
+        },
+        body: jsonEncode({
+          'service_id': 'service_jb6hh4q',
+          'template_id': 'template_hoea2ii',
+          'user_id': 'tOGsH_WSEa8_Bwyav',
+          'template_params': {
+            'email': passengerEmail.trim(),
+            'passenger_name': passengerName.trim().isEmpty ? 'Rider' : passengerName.trim(),
+          },
+        }),
+      );
+      if (res.statusCode == 200) return true;
+      debugPrint('EmailJS passenger welcome failed (${res.statusCode}): ${res.body}');
+      return false;
+    } catch (e) {
+      debugPrint('EmailJS passenger welcome error: $e');
+      return false;
+    }
+  }
+
   Future<void> _register() async {
     final name = _nameController.text.trim();
     final phone = _phoneController.text.trim();
@@ -154,6 +187,10 @@ class _PassengerRegisterScreenState extends State<PassengerRegisterScreen> {
         'registeredAt': ServerValue.timestamp,
       });
       await userCredential.user?.sendEmailVerification();
+      await _sendPassengerWelcomeEmail(
+        passengerEmail: email,
+        passengerName: name,
+      );
       await _auth.signOut();
 
       if (!mounted) return;
