@@ -298,7 +298,7 @@ class _PassengerRegisterScreenState extends State<PassengerRegisterScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Book rides across Papua New Guinea.',
+              'Book rides in Vanimo.',
               style: TextStyle(color: Colors.white70, fontSize: 14),
             ),
             const SizedBox(height: 40),
