@@ -39,6 +39,12 @@ class _PassengerMainScreenState extends State<PassengerMainScreen> {
   String _estimatedFare = "K 0.00";
   String _estimatedETA = "";
   double _calculatedFareAmount = 0.0;
+  double _carFlagfall = 5.0;
+  double _carPerKm = 6.70;
+  double _bikeFlagfall = 3.0;
+  double _bikePerKm = 6.00;
+  double _sendPerKm = 6.00;
+  StreamSubscription<DatabaseEvent>? _fareSettingsListener;
   
   String _vehicleType = 'car';
   bool _isPanelMinimized = false; // 'car' or 'motorcycle'
@@ -91,6 +97,7 @@ String? _driverPhoto;
   @override
   void initState() {
     super.initState();
+    _listenToFareSettings();
     _restoreActiveRide();
     _goToMyLocation();
     _checkVerificationStatus(); 
@@ -130,8 +137,38 @@ String? _driverPhoto;
     _incomingCallListener?.cancel();
     _ticketListener?.cancel();
     _driverLocationListener?.cancel();
+    _fareSettingsListener?.cancel();
+    _driverResponseTimer?.cancel();
     super.dispose();
   }
+
+  void _listenToFareSettings() {
+    _fareSettingsListener?.cancel();
+    _fareSettingsListener = FirebaseDatabase.instanceFor(
+      app: Firebase.app(),
+      databaseURL: 'https://flising-default-rtdb.asia-southeast1.firebasedatabase.app',
+    ).ref('settings/fares').onValue.listen((event) {
+      if (!event.snapshot.exists || event.snapshot.value is! Map) return;
+      final m = event.snapshot.value as Map;
+      double parseRate(dynamic val, double fallback) {
+        if (val is num) return val.toDouble();
+        return double.tryParse(val?.toString() ?? '') ?? fallback;
+      }
+      if (!mounted) return;
+      setState(() {
+        _carFlagfall = parseRate(m['carFlagfall'], 5.0);
+        _carPerKm = parseRate(m['carPerKm'], 6.70);
+        _bikeFlagfall = parseRate(m['bikeFlagfall'], 3.0);
+        _bikePerKm = parseRate(m['bikePerKm'], 6.00);
+        _sendPerKm = parseRate(m['sendPerKm'], 6.00);
+      });
+      if (_dropoffLocation != null && _rideStatus == 'IDLE') {
+        _calculateFare();
+      }
+    });
+  }
+
+  String _fmtRate(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
   // 2. GATEKEEPER LOGIC
   void _checkVerificationStatus() {
@@ -220,10 +257,11 @@ _locationStream = Geolocator.getPositionStream(
     if (data['code'] == 'Ok' && data['routes'] != null && (data['routes'] as List).isNotEmpty) {
       final meters = (data['routes'][0]['distance'] as num).toDouble();
       final distanceInKm = meters / 1000.0;
-      final perKm = _isSendMode ? 6.00 : (_vehicleType == 'motorcycle' ? 6.00 : 6.70);
-      final rawFare = distanceInKm * perKm;
-      // Round down to the nearest K 1.00
-      final finalFare = rawFare.floorToDouble().clamp(1.0, 99999.0);
+      final flagfall = _vehicleType == 'motorcycle' ? _bikeFlagfall : _carFlagfall;
+      final perKm = _isSendMode ? _sendPerKm : (_vehicleType == 'motorcycle' ? _bikePerKm : _carPerKm);
+      final rawFare = flagfall + (distanceInKm * perKm);
+      // Round down to the nearest K 1.00 (minimum = flagfall)
+      final finalFare = rawFare.floorToDouble().clamp(flagfall > 1.0 ? flagfall : 1.0, 99999.0);
       if (mounted) setState(() {
         _calculatedFareAmount = finalFare;
         _estimatedFare = "K ${finalFare.toStringAsFixed(2)}";
@@ -263,10 +301,11 @@ void _calculateFareStraightLine() {
     activePickup.latitude, activePickup.longitude,
     _dropoffLocation!.latitude, _dropoffLocation!.longitude);
   final distanceInKm = (distanceInMeters / 1000) * 1.3; // approx road distance
-  final perKm = _isSendMode ? 6.00 : (_vehicleType == 'motorcycle' ? 6.00 : 6.70);
-      final rawFare = distanceInKm * perKm;
-      // Round down to the nearest K 1.00
-      final finalFare = rawFare.floorToDouble().clamp(1.0, 99999.0);
+  final flagfall = _vehicleType == 'motorcycle' ? _bikeFlagfall : _carFlagfall;
+      final perKm = _isSendMode ? _sendPerKm : (_vehicleType == 'motorcycle' ? _bikePerKm : _carPerKm);
+      final rawFare = flagfall + (distanceInKm * perKm);
+      // Round down to the nearest K 1.00 (minimum = flagfall)
+      final finalFare = rawFare.floorToDouble().clamp(flagfall > 1.0 ? flagfall : 1.0, 99999.0);
   if (mounted) setState(() {
     _calculatedFareAmount = finalFare;
     _estimatedFare = "K ${finalFare.toStringAsFixed(2)}";
@@ -1073,9 +1112,9 @@ void _calculateFareStraightLine() {
                               margin: const EdgeInsets.only(bottom: 8),
                               child: Row(
                                 children: [
-                                  Expanded(child: _vehicleOption('car', Icons.directions_car, 'Car', _isSendMode ? 'K6.00/km' : 'K6.70/km')),
+                                  Expanded(child: _vehicleOption('car', Icons.directions_car, 'Car', 'K${_fmtRate(_carFlagfall)} + K${(_isSendMode ? _sendPerKm : _carPerKm).toStringAsFixed(2)}/km')),
                                   const SizedBox(width: 8),
-                                  Expanded(child: _vehicleOption('motorcycle', Icons.two_wheeler, 'Motorcycle', 'K6.00/km')),
+                                  Expanded(child: _vehicleOption('motorcycle', Icons.two_wheeler, 'Motorcycle', 'K${_fmtRate(_bikeFlagfall)} + K${_bikePerKm.toStringAsFixed(2)}/km')),
                                 ],
                               ),
                             ),
