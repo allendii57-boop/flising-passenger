@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/material.dart';
+import 'verify_email_screen.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -191,16 +192,12 @@ class _PassengerRegisterScreenState extends State<PassengerRegisterScreen> {
         passengerEmail: email,
         passengerName: name,
       );
-      await _auth.signOut();
-
       if (!mounted) return;
-      _showSnack(
-        'Account created! A verification link has been sent to $email. Please verify before logging in.',
-        isError: false,
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (_) => VerifyEmailScreen(email: email)),
+        (_) => false,
       );
-
-      await Future.delayed(const Duration(seconds: 4));
-      if (mounted) Navigator.pushReplacementNamed(context, '/login');
     } on FirebaseAuthException catch (e) {
       try {
         await userCredential?.user?.delete();

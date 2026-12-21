@@ -53,6 +53,9 @@ class _PassengerMainScreenState extends State<PassengerMainScreen> {
   
   List<LatLng> _routePoints = [];
   String? _assignedDriverId;
+  Timer? _driverResponseTimer;
+  final Set<String> _ignoredDriverIds = {};
+  bool _isReassigningDriver = false;
   LatLng? _driverLocation;
   double _driverHeading = 0;
   bool _showCancelButton = false;
@@ -500,91 +503,120 @@ void _calculateFareStraightLine() {
   // 4. THE HANDSHAKE ENGINE (FIREBASE)
   void _findClosestDriver() async {
     if (!_inArea(_customPickupLocation ?? _myLocation, 'Pickup') || !_inArea(_dropoffLocation, 'Dropoff')) return;
-  setState(() { _rideStatus = 'SEARCHING'; });
-  _locationStream?.cancel();
-
-  User? currentUser = FirebaseAuth.instance.currentUser;
-  final db = FirebaseDatabase.instanceFor(
-    app: Firebase.app(),
-    databaseURL: 'https://flising-default-rtdb.asia-southeast1.firebasedatabase.app',
-  );
-
-  // Find nearest online driver
-  final driversSnap = await db.ref('drivers').get();
-  String? closestDriverId;
-  double closestDistance = double.infinity;
-
-  if (driversSnap.exists) {
-    final driversMap = driversSnap.value as Map<dynamic, dynamic>;
-    driversMap.forEach((driverId, driverData) {
-      if (driverData is! Map) return;
-      final isOnline = driverData['isOnline'] as bool? ?? false;
-      if (!isOnline) return;
-      final activeRide = driverData['currentRideId'];
-      if (activeRide != null && activeRide.toString().isNotEmpty) return;
-      // Only match drivers with the requested vehicle type (legacy drivers = car)
-      final dProfile = driverData['profile'];
-      String dType = 'car';
-      if (dProfile is Map && dProfile['vehicleType'] != null) {
-        dType = dProfile['vehicleType'].toString();
-      } else if (driverData['vehicleType'] != null) {
-        dType = driverData['vehicleType'].toString();
-      }
-      if (dType != _vehicleType) return;
-      final lat = (driverData['latitude'] as num?)?.toDouble();
-      final lng = (driverData['longitude'] as num?)?.toDouble();
-      if (lat == null || lng == null) return;
-      final dist = Geolocator.distanceBetween(
-        _myLocation.latitude, _myLocation.longitude, lat, lng);
-      if (dist < closestDistance) {
-        closestDistance = dist;
-        closestDriverId = driverId as String;
-      }
-    });
+    _ignoredDriverIds.clear();
+    _isReassigningDriver = false;
+    setState(() { _rideStatus = 'SEARCHING'; });
+    _locationStream?.cancel();
+    await _dispatchToNextDriver();
   }
 
-  if (closestDriverId == null) {
-    if (mounted) {
-      setState(() { _rideStatus = 'IDLE'; });
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('No drivers online right now. Please try again.'),
-        backgroundColor: Colors.red,
-      ));
+  Future<void> _dispatchToNextDriver() async {
+    _driverResponseTimer?.cancel();
+    if (!mounted || _rideStatus != 'SEARCHING') return;
+
+    User? currentUser = FirebaseAuth.instance.currentUser;
+    final db = FirebaseDatabase.instanceFor(
+      app: Firebase.app(),
+      databaseURL: 'https://flising-default-rtdb.asia-southeast1.firebasedatabase.app',
+    );
+
+    // Find nearest online driver not already in _ignoredDriverIds
+    final driversSnap = await db.ref('drivers').get();
+    String? closestDriverId;
+    double closestDistance = double.infinity;
+
+    if (driversSnap.exists) {
+      final driversMap = driversSnap.value as Map<dynamic, dynamic>;
+      driversMap.forEach((driverId, driverData) {
+        if (driverData is! Map) return;
+        final dId = driverId.toString();
+        if (_ignoredDriverIds.contains(dId)) return;
+        final isOnline = driverData['isOnline'] as bool? ?? false;
+        if (!isOnline) return;
+        final activeRide = driverData['currentRideId'];
+        if (activeRide != null && activeRide.toString().isNotEmpty) return;
+        final dProfile = driverData['profile'];
+        String dType = 'car';
+        if (dProfile is Map && dProfile['vehicleType'] != null) {
+          dType = dProfile['vehicleType'].toString();
+        } else if (driverData['vehicleType'] != null) {
+          dType = driverData['vehicleType'].toString();
+        }
+        if (dType != _vehicleType) return;
+        final lat = (driverData['latitude'] as num?)?.toDouble();
+        final lng = (driverData['longitude'] as num?)?.toDouble();
+        if (lat == null || lng == null) return;
+        final dist = Geolocator.distanceBetween(
+          _myLocation.latitude, _myLocation.longitude, lat, lng);
+        if (dist < closestDistance) {
+          closestDistance = dist;
+          closestDriverId = dId;
+        }
+      });
     }
-    return;
-  }
 
-  // Create ride with real driver UID
-  final ridesRef = db.ref('rides');
-  String newRideId = ridesRef.push().key!;
-  _currentRideId = newRideId; _watchIncomingCall(newRideId); _deliveryPin = _isSendMode ? (1000 + Random().nextInt(9000)).toString() : '';
+    if (closestDriverId == null) {
+      _ticketListener?.cancel();
+      _stopWatchingIncomingCall();
+      final hadPreviousAttempts = _ignoredDriverIds.isNotEmpty;
+      _ignoredDriverIds.clear();
+      _isReassigningDriver = false;
+      if (mounted) {
+        setState(() {
+          _rideStatus = 'IDLE';
+          _currentRideId = null;
+          _assignedDriverId = null;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(hadPreviousAttempts
+              ? 'No response from nearby drivers. Please try again.'
+              : 'No drivers online right now. Please try again.'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 5),
+        ));
+      }
+      return;
+    }
 
-  await db.ref('rides/$newRideId').set({
-    'passengerId': currentUser?.uid ?? 'unknown_passenger',
-    'assignedDriverId': closestDriverId,
-    'pickupText': _pickupText,
-    'dropoffText': _dropoffText,
-    'fare': _estimatedFare,
-    'paymentMethod': 'CASH',
-    'pickupLat': (_customPickupLocation ?? _myLocation).latitude,
-    'pickupLng': (_customPickupLocation ?? _myLocation).longitude,
-    'dropoffLat': _dropoffLocation!.latitude,
-    'dropoffLng': _dropoffLocation!.longitude,
-    'vehicleType': _vehicleType,
-    if (_isSendMode) ...{
-      'type': 'delivery',
-      'recipientName': _recipientNameCtrl.text.trim(),
-      'recipientPhone': _recipientPhoneCtrl.text.trim(),
-      'parcelNote': _parcelNoteCtrl.text.trim(),
-      'deliveryPin': _deliveryPin,
-    },
-    'status': 'PENDING',
-    'timestamp': ServerValue.timestamp,
-  });
+    // Create ride with next closest driver UID
+    final ridesRef = db.ref('rides');
+    String newRideId = ridesRef.push().key!;
+    _currentRideId = newRideId;
+    _assignedDriverId = closestDriverId;
+    _isReassigningDriver = false;
+    _watchIncomingCall(newRideId);
+    if (_isSendMode && _deliveryPin.isEmpty) {
+      _deliveryPin = (1000 + Random().nextInt(9000)).toString();
+    } else if (!_isSendMode) {
+      _deliveryPin = '';
+    }
 
-  _listenToRide(newRideId);
+    await db.ref('rides/$newRideId').set({
+      'passengerId': currentUser?.uid ?? 'unknown_passenger',
+      'assignedDriverId': closestDriverId,
+      'pickupText': _pickupText,
+      'dropoffText': _dropoffText,
+      'fare': _estimatedFare,
+      'paymentMethod': 'CASH',
+      'pickupLat': (_customPickupLocation ?? _myLocation).latitude,
+      'pickupLng': (_customPickupLocation ?? _myLocation).longitude,
+      'dropoffLat': _dropoffLocation!.latitude,
+      'dropoffLng': _dropoffLocation!.longitude,
+      'vehicleType': _vehicleType,
+      if (_isSendMode) ...{
+        'type': 'delivery',
+        'recipientName': _recipientNameCtrl.text.trim(),
+        'recipientPhone': _recipientPhoneCtrl.text.trim(),
+        'parcelNote': _parcelNoteCtrl.text.trim(),
+        'deliveryPin': _deliveryPin,
+      },
+      'status': 'PENDING',
+      'timestamp': ServerValue.timestamp,
+    });
 
-  Timer.periodic(const Duration(seconds: 1), (timer) {
+    _listenToRide(newRideId);
+
+    Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) { timer.cancel(); return; }
       if (_cancelSecondsLeft > 0) {
         setState(() => _cancelSecondsLeft--);
@@ -593,16 +625,25 @@ void _calculateFareStraightLine() {
         if (mounted) setState(() { _showCancelButton = false; _cancelSecondsLeft = 120; });
       }
     });
-    Future.delayed(const Duration(seconds: 30), () {
-    if (mounted && _rideStatus != 'ACCEPTED' && _rideStatus != 'IN_PROGRESS') {
-      _cancelRide();
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('No response from driver. Please try again.'),
-        backgroundColor: Colors.red,
-        duration: Duration(seconds: 5),
-      ));
-    }
-  });
+
+    // If this driver does not respond within 30s, time them out and try next driver
+    final dispatchedDriver = closestDriverId!;
+    _driverResponseTimer = Timer(const Duration(seconds: 30), () async {
+      if (!mounted || _rideStatus != 'SEARCHING' || _currentRideId != newRideId) return;
+      _ignoredDriverIds.add(dispatchedDriver);
+      _ticketListener?.cancel();
+      try {
+        await db.ref('rides/$newRideId').update({'status': 'TIMEOUT'});
+      } catch (_) {}
+      if (mounted && _rideStatus == 'SEARCHING') {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Driver did not respond. Trying next closest driver...'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 2),
+        ));
+        await _dispatchToNextDriver();
+      }
+    });
   }
   
 
@@ -614,7 +655,26 @@ void _calculateFareStraightLine() {
       String currentStatus = rideData['status'];
       if (!mounted) return;
 
+      if (currentStatus == 'IGNORED' && _rideStatus == 'SEARCHING' && !_isReassigningDriver) {
+        _isReassigningDriver = true;
+        _driverResponseTimer?.cancel();
+        _ticketListener?.cancel();
+        final ignoredId = (rideData['assignedDriverId'] ?? _assignedDriverId)?.toString();
+        if (ignoredId != null && ignoredId.isNotEmpty) {
+          _ignoredDriverIds.add(ignoredId);
+        }
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Driver unavailable. Finding next closest driver...'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 2),
+        ));
+        _dispatchToNextDriver();
+        return;
+      }
+
       if (currentStatus == 'ACCEPTED' && _rideStatus != 'ACCEPTED') {
+        _driverResponseTimer?.cancel();
+        _ignoredDriverIds.clear();
         setState(() {
           _rideStatus = 'ACCEPTED';
           _assignedDriverId = rideData['assignedDriverId'];

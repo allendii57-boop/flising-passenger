@@ -142,7 +142,7 @@ class _PassengerLoginScreenState extends State<PassengerLoginScreen> {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
         content: const Text(
-          'You must verify your email before logging in.\n\nCheck your inbox for the verification link.',
+          'You must verify your email before logging in.\n\nCheck your Inbox (and Spam/Junk folder) for the verification link.',
           style: TextStyle(color: Colors.white70, height: 1.5),
         ),
         actions: [
@@ -195,7 +195,7 @@ class _PassengerLoginScreenState extends State<PassengerLoginScreen> {
       await FirebaseAuth.instance.signOut();
 
       if (mounted) {
-        _showSnack('Verification email resent. Check your inbox.', isError: false);
+        _showSnack('Verification email resent. Check your Inbox or Spam folder.', isError: false);
       }
     } catch (e) {
       if (mounted) _showSnack('Could not resend email. Try again.', isError: true);
