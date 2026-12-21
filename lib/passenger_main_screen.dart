@@ -170,6 +170,160 @@ String? _driverPhoto;
 
   String _fmtRate(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
+  Future<void> _openSosSheet() async {
+    final db = FirebaseDatabase.instanceFor(
+      app: Firebase.app(),
+      databaseURL: 'https://flising-default-rtdb.asia-southeast1.firebasedatabase.app',
+    );
+    String policeNum = '112';
+    String supportNum = '';
+    try {
+      final snap = await db.ref('settings/sos').get().timeout(const Duration(seconds: 2));
+      if (snap.exists && snap.value is Map) {
+        final m = snap.value as Map;
+        final p = (m['policeNumber'] ?? '').toString().trim();
+        final s = (m['supportNumber'] ?? '').toString().trim();
+        if (p.isNotEmpty) policeNum = p;
+        if (s.isNotEmpty) supportNum = s;
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    bool sending = false;
+
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: darkSurface,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 26),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Row(
+                children: [
+                  Icon(Icons.warning_amber_rounded, color: Color(0xFFD32F2F), size: 26),
+                  SizedBox(width: 8),
+                  Text('Emergency SOS', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Alert Flising Admin with your live GPS location and trip details, or call emergency services immediately.',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFD32F2F),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: sending
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                    : const Icon(Icons.campaign),
+                label: Text(sending ? 'SENDING ALERT...' : 'SEND SOS ALERT TO FLISING ADMIN', style: const TextStyle(fontWeight: FontWeight.bold)),
+                onPressed: sending
+                    ? null
+                    : () async {
+                        setSheetState(() => sending = true);
+                        try {
+                          final user = FirebaseAuth.instance.currentUser;
+                          String userName = user?.displayName ?? user?.email ?? 'Passenger';
+                          String userPhone = user?.phoneNumber ?? '';
+                          if (user != null) {
+                            try {
+                              final uSnap = await db.ref('users/passengers/${user.uid}').get().timeout(const Duration(seconds: 2));
+                              if (uSnap.exists && uSnap.value is Map) {
+                                final um = uSnap.value as Map;
+                                userName = (um['name'] ?? um['fullName'] ?? userName).toString();
+                                userPhone = (um['phone'] ?? um['phoneNumber'] ?? userPhone).toString();
+                              }
+                            } catch (_) {}
+                          }
+                          double lat = _myLocation.latitude;
+                          double lng = _myLocation.longitude;
+                          try {
+                            final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.high).timeout(const Duration(seconds: 3));
+                            lat = pos.latitude;
+                            lng = pos.longitude;
+                          } catch (_) {}
+                          await db.ref('sos_alerts').push().set({
+                            'status': 'ACTIVE',
+                            'role': 'passenger',
+                            'userId': user?.uid ?? '',
+                            'userName': userName,
+                            'userPhone': userPhone,
+                            'rideId': _currentRideId ?? '',
+                            'otherPartyName': _driverName ?? 'Driver',
+                            'lat': lat,
+                            'lng': lng,
+                            'timestamp': ServerValue.timestamp,
+                          });
+                          if (ctx.mounted) Navigator.pop(ctx);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                              content: Text('SOS Alert sent to Flising Admin with your GPS location.'),
+                              backgroundColor: Color(0xFFD32F2F),
+                            ));
+                          }
+                        } catch (e) {
+                          setSheetState(() => sending = false);
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not send SOS: $e')));
+                          }
+                        }
+                      },
+              ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white24),
+                  padding: const EdgeInsets.symmetric(vertical: 13),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.local_police, color: Colors.amberAccent),
+                label: Text('Call Emergency / Police ($policeNum)'),
+                onPressed: () => launchUrl(Uri.parse('tel:$policeNum')),
+              ),
+              if (supportNum.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(color: flisingOrange.withOpacity(0.6)),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: Icon(Icons.support_agent, color: flisingOrange),
+                  label: Text('Call Flising Support ($supportNum)'),
+                  onPressed: () => launchUrl(Uri.parse('tel:$supportNum')),
+                ),
+              ],
+              const SizedBox(height: 10),
+              TextButton.icon(
+                icon: const Icon(Icons.share_location, color: Colors.white70),
+                label: const Text('Share Live Location via SMS', style: TextStyle(color: Colors.white70)),
+                onPressed: () {
+                  final lat = _myLocation.latitude.toStringAsFixed(5);
+                  final lng = _myLocation.longitude.toStringAsFixed(5);
+                  final msg = Uri.encodeComponent(
+                    'SOS! I need help on my Flising Ride with ${_driverName ?? "Driver"}. My live location: https://maps.google.com/?q=$lat,$lng',
+                  );
+                  launchUrl(Uri.parse('sms:?body=$msg'));
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   // 2. GATEKEEPER LOGIC
   void _checkVerificationStatus() {
     User? user = FirebaseAuth.instance.currentUser;
@@ -1216,6 +1370,25 @@ void _calculateFareStraightLine() {
                                         ? (_deliveryPin.isNotEmpty ? "📦 PARCEL ON ITS WAY • ${_getDriverEtaBadge()}" : "🟢 TRIP IN PROGRESS • ${_getDriverEtaBadge()}")
                                         : (_deliveryPin.isNotEmpty ? "📦 DRIVER COMING • ${_getDriverEtaBadge()}" : "🚗 DRIVER ON THE WAY • ${_getDriverEtaBadge()}"),
                                     style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 13),
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: _openSosSheet,
+                                  child: Container(
+                                    margin: const EdgeInsets.only(right: 6),
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFD32F2F),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(Icons.warning_amber_rounded, color: Colors.white, size: 14),
+                                        SizedBox(width: 4),
+                                        Text("SOS", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                      ],
+                                    ),
                                   ),
                                 ),
                                 Container(
