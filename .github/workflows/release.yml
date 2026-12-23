@@ -63,6 +63,8 @@ jobs:
           }
           beforeSettings { settings ->
               settings.pluginManagement.repositories.maven { setUrl(mirrorUrl) }
+              settings.pluginManagement.repositories.google()
+              settings.pluginManagement.repositories.gradlePluginPortal()
               redirectCentral(settings.pluginManagement.repositories)
           }
           allprojects {
