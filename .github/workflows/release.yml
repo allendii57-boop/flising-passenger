@@ -51,7 +51,7 @@ jobs:
           cat << 'GRADLEEOF' > ~/.gradle/init.d/maven-mirror.gradle
           import org.gradle.api.artifacts.repositories.MavenArtifactRepository
           def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
-          def patchRepos = { repos ->
+          def redirectCentral = { repos ->
               repos.all { repo ->
                   if (repo instanceof MavenArtifactRepository) {
                       def u = repo.url.toString()
@@ -62,12 +62,12 @@ jobs:
               }
           }
           beforeSettings { settings ->
-              patchRepos(settings.pluginManagement.repositories)
-              try { patchRepos(settings.dependencyResolutionManagement.repositories) } catch (ignored) {}
+              settings.pluginManagement.repositories.maven { setUrl(mirrorUrl) }
+              redirectCentral(settings.pluginManagement.repositories)
           }
           allprojects {
-              buildscript { patchRepos(repositories) }
-              patchRepos(repositories)
+              buildscript { redirectCentral(repositories) }
+              redirectCentral(repositories)
           }
           GRADLEEOF
       - name: Build APK
