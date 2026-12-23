@@ -2,8 +2,7 @@ name: flising_passenger
 description: Premium ride hailing platform for passengers.
 publish_to: 'none'
 
-version: 1.0.2+4
-
+version: 1.0.3+5
 environment:
   sdk: '>=3.0.0 <4.0.0'
 
@@ -47,6 +46,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
+    - assets/images/
     - assets/images/flising-ride.png
     - assets/images/flising_logo.png
     - assets/images/map_marker.png

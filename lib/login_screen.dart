@@ -346,6 +346,29 @@ class _PassengerLoginScreenState extends State<PassengerLoginScreen> {
                     'New to Flising? Sign Up',
                     style: TextStyle(color: Colors.white54, fontSize: 14),
                   ),
+                ),                const SizedBox(height: 32),
+
+                // BUILT BY FOOTER
+                Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Built by',
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: 12,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Image.asset(
+                        'assets/images/flising_tech_logo.png',
+                        height: 52,
+                        fit: BoxFit.contain,
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
