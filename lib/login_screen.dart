@@ -226,12 +226,18 @@ class _PassengerLoginScreenState extends State<PassengerLoginScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Image.asset(
-                  'assets/images/flising_mark.png',
-                  height: 80,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, __, ___) =>
-                      Icon(Icons.local_taxi, size: 80, color: flisingOrange),
+                Center(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(24),
+                    child: Image.asset(
+                      'assets/images/app_icon.png',
+                      height: 104,
+                      width: 104,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          Icon(Icons.local_taxi, size: 80, color: flisingOrange),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 20),
                 const Text(

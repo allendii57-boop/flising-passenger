@@ -65,9 +65,14 @@ class _SplashScreenState extends State<SplashScreen>
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               const Spacer(),
-              Image.asset(
-                'assets/images/flising_mark.png',
-                width: MediaQuery.of(context).size.width * 0.6,
+              ClipRRect(
+                borderRadius: BorderRadius.circular(36),
+                child: Image.asset(
+                  'assets/images/app_icon.png',
+                  width: 160,
+                  height: 160,
+                  fit: BoxFit.cover,
+                ),
               ),
               const SizedBox(height: 12),
               const Text(
