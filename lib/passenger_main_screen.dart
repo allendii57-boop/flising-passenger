@@ -170,6 +170,44 @@ String? _driverPhoto;
 
   String _fmtRate(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(2);
 
+  StreamSubscription<Position>? _sosLocationSub;
+  StreamSubscription<DatabaseEvent>? _sosStatusSub;
+
+  void _stopLiveSosTracking() {
+    _sosLocationSub?.cancel();
+    _sosLocationSub = null;
+    _sosStatusSub?.cancel();
+    _sosStatusSub = null;
+  }
+
+  void _startLiveSosTracking(DatabaseReference alertRef) {
+    _stopLiveSosTracking();
+    _sosStatusSub = alertRef.child('status').onValue.listen((ev) {
+      if (!mounted) {
+        _stopLiveSosTracking();
+        return;
+      }
+      final st = (ev.snapshot.value ?? '').toString().toUpperCase();
+      if (st != 'ACTIVE') _stopLiveSosTracking();
+    }, onError: (_) {});
+    _sosLocationSub = Geolocator.getPositionStream(
+      locationSettings: const LocationSettings(
+        accuracy: LocationAccuracy.high,
+        distanceFilter: 5,
+      ),
+    ).listen((pos) {
+      if (!mounted) {
+        _stopLiveSosTracking();
+        return;
+      }
+      alertRef.update({
+        'lat': pos.latitude,
+        'lng': pos.longitude,
+        'lastUpdated': ServerValue.timestamp,
+      }).catchError((_) {});
+    }, onError: (_) {});
+  }
+
   Future<void> _openSosSheet() async {
     final db = FirebaseDatabase.instanceFor(
       app: Firebase.app(),
@@ -234,6 +272,7 @@ String? _driverPhoto;
                           final user = FirebaseAuth.instance.currentUser;
                           String userName = user?.displayName ?? user?.email ?? 'Passenger';
                           String userPhone = user?.phoneNumber ?? '';
+                          String userPhoto = user?.photoURL ?? '';
                           if (user != null) {
                             try {
                               final uSnap = await db.ref('users/passengers/${user.uid}').get().timeout(const Duration(seconds: 2));
@@ -241,6 +280,7 @@ String? _driverPhoto;
                                 final um = uSnap.value as Map;
                                 userName = (um['name'] ?? um['fullName'] ?? userName).toString();
                                 userPhone = (um['phone'] ?? um['phoneNumber'] ?? userPhone).toString();
+                                userPhoto = (um['profileImageUrl'] ?? um['photoUrl'] ?? um['photo'] ?? userPhoto).toString();
                               }
                             } catch (_) {}
                           }
@@ -251,18 +291,21 @@ String? _driverPhoto;
                             lat = pos.latitude;
                             lng = pos.longitude;
                           } catch (_) {}
-                          await db.ref('sos_alerts').push().set({
+                          final alertRef = db.ref('sos_alerts').push();
+                          await alertRef.set({
                             'status': 'ACTIVE',
                             'role': 'passenger',
                             'userId': user?.uid ?? '',
                             'userName': userName,
                             'userPhone': userPhone,
+                            'userPhoto': userPhoto,
                             'rideId': _currentRideId ?? '',
                             'otherPartyName': _driverName ?? 'Driver',
                             'lat': lat,
                             'lng': lng,
                             'timestamp': ServerValue.timestamp,
                           });
+                          _startLiveSosTracking(alertRef);
                           if (ctx.mounted) Navigator.pop(ctx);
                           if (mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -1329,26 +1372,28 @@ void _calculateFareStraightLine() {
                                     style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 12),
                                   ),
                                 ),
-                                const SizedBox(width: 6),
-                                GestureDetector(
-                                  onTap: _openSosSheet,
-                                  child: Container(
-                                    margin: const EdgeInsets.only(right: 6),
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFD32F2F),
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Icon(Icons.warning_amber_rounded, color: Colors.white, size: 13),
-                                        SizedBox(width: 3),
-                                        Text("SOS", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                                      ],
+                                if (_rideStatus == 'IN_PROGRESS' && !_isSendMode && _deliveryPin.isEmpty) ...[
+                                  const SizedBox(width: 6),
+                                  GestureDetector(
+                                    onTap: _openSosSheet,
+                                    child: Container(
+                                      margin: const EdgeInsets.only(right: 6),
+                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFD32F2F),
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(Icons.warning_amber_rounded, color: Colors.white, size: 13),
+                                          SizedBox(width: 3),
+                                          Text("SOS", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                                        ],
+                                      ),
                                     ),
                                   ),
-                                ),
+                                ],
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
@@ -1460,59 +1505,12 @@ void _calculateFareStraightLine() {
                         Icon(Icons.check_circle, color: flisingOrange, size: 60),
                         const SizedBox(height: 20),
                         Text(
-                          _deliveryPin.isNotEmpty
+                          (_isSendMode || _deliveryPin.isNotEmpty)
                               ? "Parcel picked up! Rate your driver."
                               : "Thank you for choosing Flising.",
                           style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
                           textAlign: TextAlign.center,
                         ),
-                        if (_deliveryPin.isNotEmpty) ...[
-                          const SizedBox(height: 12),
-                          Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: flisingOrange.withOpacity(0.12),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: flisingOrange),
-                            ),
-                            child: Column(
-                              children: [
-                                const Text('DELIVERY PIN FOR RECIPIENT', style: TextStyle(color: Colors.white54, fontSize: 11, letterSpacing: 1.2)),
-                                const SizedBox(height: 4),
-                                Text(_deliveryPin, style: TextStyle(color: flisingOrange, fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 8)),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: OutlinedButton.icon(
-                                        onPressed: _textPinToRecipient,
-                                        style: OutlinedButton.styleFrom(
-                                          side: const BorderSide(color: Colors.white38),
-                                          padding: const EdgeInsets.symmetric(vertical: 6),
-                                        ),
-                                        icon: const Icon(Icons.sms_outlined, color: Colors.white, size: 15),
-                                        label: const Text('SMS PIN', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: ElevatedButton.icon(
-                                        onPressed: _whatsappPinToRecipient,
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: const Color(0xFF25D366),
-                                          padding: const EdgeInsets.symmetric(vertical: 6),
-                                        ),
-                                        icon: const Icon(Icons.chat_outlined, color: Colors.white, size: 15),
-                                        label: const Text('WHATSAPP', style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                         const SizedBox(height: 20),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
