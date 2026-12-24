@@ -1311,52 +1311,7 @@ void _calculateFareStraightLine() {
                     ),
                         ],
                         
-                        if (!_isRideCardMinimized && _deliveryPin.isNotEmpty && (_rideStatus == 'ACCEPTED' || _rideStatus == 'IN_PROGRESS'))
-                          Container(
-                            width: double.infinity,
-                            margin: const EdgeInsets.only(bottom: 12),
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: flisingOrange.withOpacity(0.12),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: flisingOrange),
-                            ),
-                            child: Column(children: [
-                              const Text('DELIVERY PIN', style: TextStyle(color: Colors.white54, fontSize: 12, letterSpacing: 1.5)),
-                              const SizedBox(height: 4),
-                              Text(_deliveryPin, style: TextStyle(color: flisingOrange, fontSize: 32, fontWeight: FontWeight.bold, letterSpacing: 10)),
-                              const Text('Give this to the recipient. The driver needs it to finish.',
-                                  textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 12)),
-                              const SizedBox(height: 8),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: OutlinedButton.icon(
-                                      onPressed: _textPinToRecipient,
-                                      style: OutlinedButton.styleFrom(
-                                        side: const BorderSide(color: Colors.white38),
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                      ),
-                                      icon: const Icon(Icons.sms_outlined, color: Colors.white, size: 16),
-                                      label: const Text('SMS PIN', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: ElevatedButton.icon(
-                                      onPressed: _whatsappPinToRecipient,
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: const Color(0xFF25D366),
-                                        padding: const EdgeInsets.symmetric(vertical: 8),
-                                      ),
-                                      icon: const Icon(Icons.chat_outlined, color: Colors.white, size: 16),
-                                      label: const Text('WHATSAPP PIN', style: TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold)),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ]),
-                          ),
+                        // Delivery PIN UI disabled for now
 
                         if (_rideStatus == 'ACCEPTED' || _rideStatus == 'IN_PROGRESS') ...[
                           InkWell(
@@ -1369,30 +1324,33 @@ void _calculateFareStraightLine() {
                                     _rideStatus == 'IN_PROGRESS'
                                         ? (_deliveryPin.isNotEmpty ? "📦 PARCEL ON ITS WAY • ${_getDriverEtaBadge()}" : "🟢 TRIP IN PROGRESS • ${_getDriverEtaBadge()}")
                                         : (_deliveryPin.isNotEmpty ? "📦 DRIVER COMING • ${_getDriverEtaBadge()}" : "🚗 DRIVER ON THE WAY • ${_getDriverEtaBadge()}"),
-                                    style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 13),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(color: Colors.greenAccent, fontWeight: FontWeight.bold, fontSize: 12),
                                   ),
                                 ),
+                                const SizedBox(width: 6),
                                 GestureDetector(
                                   onTap: _openSosSheet,
                                   child: Container(
                                     margin: const EdgeInsets.only(right: 6),
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFD32F2F),
-                                      borderRadius: BorderRadius.circular(12),
+                                      borderRadius: BorderRadius.circular(10),
                                     ),
                                     child: const Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        Icon(Icons.warning_amber_rounded, color: Colors.white, size: 14),
-                                        SizedBox(width: 4),
+                                        Icon(Icons.warning_amber_rounded, color: Colors.white, size: 13),
+                                        SizedBox(width: 3),
                                         Text("SOS", style: TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
                                       ],
                                     ),
                                   ),
                                 ),
                                 Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                                   decoration: BoxDecoration(
                                     color: Colors.white10,
                                     borderRadius: BorderRadius.circular(12),
