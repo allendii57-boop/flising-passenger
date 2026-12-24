@@ -2,7 +2,7 @@ name: flising_passenger
 description: Premium ride hailing platform for passengers.
 publish_to: 'none'
 
-version: 1.9.76+9
+version: 1.9.77+10
 environment:
   sdk: '>=3.0.0 <4.0.0'
 

@@ -185,13 +185,10 @@ class _PassengerRegisterScreenState extends State<PassengerRegisterScreen> {
         'phoneNumber': phone,
         'role': 'passenger',
         'isVerified': true,
+        'welcomeEmailSent': false,
         'registeredAt': ServerValue.timestamp,
       });
       await userCredential.user?.sendEmailVerification();
-      await _sendPassengerWelcomeEmail(
-        passengerEmail: email,
-        passengerName: name,
-      );
       if (!mounted) return;
       Navigator.pushAndRemoveUntil(
         context,

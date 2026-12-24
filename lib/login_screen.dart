@@ -1,3 +1,4 @@
+import 'welcome_email_service.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -100,6 +101,7 @@ class _PassengerLoginScreenState extends State<PassengerLoginScreen> {
         return;
       }
 
+      await WelcomeEmailService.sendIfNeeded(refreshed);
       if (!mounted) return;
       Navigator.pushReplacementNamed(context, '/passenger_main');
     } on FirebaseAuthException catch (e) {

@@ -1,3 +1,4 @@
+import 'welcome_email_service.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -67,8 +68,10 @@ class _VerifyEmailScreenState extends State<VerifyEmailScreen> {
       await user.reload();
       final refreshed = FirebaseAuth.instance.currentUser;
       if (refreshed != null && refreshed.emailVerified) {
+        _isChecking = true;
         _checkTimer?.cancel();
         _cooldownTimer?.cancel();
+        await WelcomeEmailService.sendIfNeeded(refreshed);
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
