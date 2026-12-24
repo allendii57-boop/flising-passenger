@@ -1081,19 +1081,25 @@ void _calculateFareStraightLine() {
   }
 
   void _submitRating() async {
-    if (_lastCompletedRideId != null && _givenRating > 0) {
-      DatabaseReference rideRef = FirebaseDatabase.instanceFor(app: Firebase.app(), databaseURL: 'https://flising-default-rtdb.asia-southeast1.firebasedatabase.app').ref('rides/$_lastCompletedRideId');
-      final comment = _ratingCommentCtrl.text.trim();
-      final Map<String, dynamic> ratingData = {'rating': _givenRating};
-      if (comment.isNotEmpty) ratingData['ratingComment'] = comment;
-      await rideRef.update(ratingData);
-    }
+    final rideId = _lastCompletedRideId;
+    final rating = _givenRating;
+    final comment = _ratingCommentCtrl.text.trim();
     setState(() {
       _showCompletionPopup = false;
+      _lastCompletedRideId = null;
       _dropoffLocation = null;
       _estimatedFare = "K 0.00";
       _dropoffText = "Tap map to set dropoff..."; _isSendMode = false; _deliveryPin = ''; _recipientNameCtrl.clear(); _recipientPhoneCtrl.clear(); _parcelNoteCtrl.clear(); _ratingCommentCtrl.clear(); _givenRating = 0;
     });
+    if (rideId != null) {
+      try {
+        DatabaseReference rideRef = FirebaseDatabase.instanceFor(app: Firebase.app(), databaseURL: 'https://flising-default-rtdb.asia-southeast1.firebasedatabase.app').ref('rides/$rideId');
+        final Map<String, dynamic> ratingData = {'passengerRated': true};
+        if (rating > 0) ratingData['rating'] = rating;
+        if (comment.isNotEmpty) ratingData['ratingComment'] = comment;
+        await rideRef.update(ratingData).timeout(const Duration(seconds: 8));
+      } catch (_) {}
+    }
   }
 
   // 5. THE UI BUILD
